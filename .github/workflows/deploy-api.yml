@@ -26,6 +26,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Build shared package
+        run: npm --workspace=packages/shared run build
+
       - name: Run shared tests
         run: npm test
 
