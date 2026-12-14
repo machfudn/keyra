@@ -1,0 +1,6 @@
+# Copy file ini menjadi .dev.vars untuk development lokal (wrangler dev)
+# Untuk produksi, gunakan: wrangler secret put JWT_SECRET
+
+JWT_SECRET=ganti-dengan-random-secret-minimal-32-karakter
+ALLOWED_ORIGINS=http://localhost:5173,http://localhost:4173,https://app.domainkamu.com
+CHROME_EXTENSION_ID=isi-dengan-extension-id-dari-chrome-extensions
