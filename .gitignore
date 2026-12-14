@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+
+# Build outputs
+dist/
+build/
+.svelte-kit/
+.output/
+
+# Cloudflare Wrangler & D1 local state
+.wrangler/
+.dev.vars
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db
+
+# Capacitor native generated folders (optional: keep if customized)
+apps/mobile/android/
+apps/mobile/ios/
+
+#Documentation
+docs/
