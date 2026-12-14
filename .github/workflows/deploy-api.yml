@@ -1,6 +1,7 @@
 name: Deploy API (Cloudflare Workers)
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main

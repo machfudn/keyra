@@ -1,6 +1,7 @@
 name: Release Mobile App (Android APK)
 
 on:
+  workflow_dispatch:
   push:
     branches:
       - main
@@ -27,7 +28,7 @@ jobs:
           NEW_VER=$(node -p "require('./apps/mobile/package.json').version")
           OLD_VER=$(git show HEAD~1:apps/mobile/package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo "")
           echo "new_version=$NEW_VER" >> $GITHUB_OUTPUT
-          if [ "$NEW_VER" != "$OLD_VER" ]; then
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$NEW_VER" != "$OLD_VER" ]; then
             echo "changed=true" >> $GITHUB_OUTPUT
           else
             echo "changed=false" >> $GITHUB_OUTPUT
