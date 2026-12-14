@@ -1,0 +1,74 @@
+name: Release Mobile App (Android APK)
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/mobile/**'
+      - 'apps/web/**'
+      - '.github/workflows/release-mobile.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check mobile package.json version change
+        id: version
+        run: |
+          NEW_VER=$(node -p "require('./apps/mobile/package.json').version")
+          OLD_VER=$(git show HEAD~1:apps/mobile/package.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo "")
+          echo "new_version=$NEW_VER" >> $GITHUB_OUTPUT
+          if [ "$NEW_VER" != "$OLD_VER" ]; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Setup Node.js
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Setup Java 17
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install dependencies & build web
+        if: steps.version.outputs.changed == 'true'
+        run: |
+          npm ci
+          npm run build
+
+      - name: Generate Android project & build APK
+        if: steps.version.outputs.changed == 'true'
+        working-directory: apps/mobile
+        run: |
+          npx cap add android
+          npx cap sync android
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          cp app/build/outputs/apk/debug/app-debug.apk ../../../keyra-mobile-v${{ steps.version.outputs.new_version }}.apk
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.changed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: mobile-v${{ steps.version.outputs.new_version }}
+          name: Keyra Mobile v${{ steps.version.outputs.new_version }}
+          files: keyra-mobile-v${{ steps.version.outputs.new_version }}.apk
+          generate_release_notes: true

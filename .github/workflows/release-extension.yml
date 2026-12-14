@@ -1,0 +1,48 @@
+name: Release Chrome Extension
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'apps/extension/**'
+      - '.github/workflows/release-extension.yml'
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+
+      - name: Check manifest.json version change
+        id: version
+        run: |
+          NEW_VER=$(node -p "require('./apps/extension/manifest.json').version")
+          OLD_VER=$(git show HEAD~1:apps/extension/manifest.json 2>/dev/null | node -p "JSON.parse(require('fs').readFileSync(0, 'utf8')).version" 2>/dev/null || echo "")
+          echo "new_version=$NEW_VER" >> $GITHUB_OUTPUT
+          if [ "$NEW_VER" != "$OLD_VER" ]; then
+            echo "changed=true" >> $GITHUB_OUTPUT
+          else
+            echo "changed=false" >> $GITHUB_OUTPUT
+          fi
+
+      - name: Package Extension ZIP
+        if: steps.version.outputs.changed == 'true'
+        run: |
+          cd apps/extension
+          zip -r ../../keyra-extension-v${{ steps.version.outputs.new_version }}.zip .
+
+      - name: Create GitHub Release
+        if: steps.version.outputs.changed == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: extension-v${{ steps.version.outputs.new_version }}
+          name: Keyra Extension v${{ steps.version.outputs.new_version }}
+          files: keyra-extension-v${{ steps.version.outputs.new_version }}.zip
+          generate_release_notes: true
