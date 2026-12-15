@@ -11,5 +11,9 @@
     "dev:api": "npm --workspace=apps/api run dev",
     "dev:web": "npm --workspace=apps/web run dev",
     "build": "npm --workspace=packages/shared run build && npm --workspace=apps/web run build"
+  },
+  "devDependencies": {
+    "png-to-ico": "^3.0.2",
+    "sharp": "^0.35.6"
   }
 }

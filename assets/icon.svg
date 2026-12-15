@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- Background: High-contrast Neo-Brutalist Yellow -->
+  <rect width="1024" height="1024" fill="#FFE500"/>
+
+  <!-- Subtle brutalist grid dots/accents in corners -->
+  <rect x="64" y="64" width="24" height="24" fill="#0A0A0A"/>
+  <rect x="936" y="64" width="24" height="24" fill="#0A0A0A"/>
+  <rect x="64" y="936" width="24" height="24" fill="#0A0A0A"/>
+  <rect x="936" y="936" width="24" height="24" fill="#0A0A0A"/>
+
+  <!-- Hard-shadow offset for the main badge -->
+  <rect x="176" y="176" width="720" height="720" rx="48" fill="#0A0A0A"/>
+
+  <!-- Main Neo-Brutalist Card/Badge -->
+  <rect x="136" y="136" width="720" height="720" rx="48" fill="#FFFFFF" stroke="#0A0A0A" stroke-width="32"/>
+
+  <!-- Geometric Padlock Shackle (Top-Right / Integrated) -->
+  <path d="M376 312 V248 C376 196 420 160 472 160 H520 C572 160 616 196 616 248 V312"
+        fill="none" stroke="#0A0A0A" stroke-width="44" stroke-linecap="square"/>
+
+  <!-- Bold Geometric "K" Monogram with Keyhole/Key-tooth cut -->
+  <!-- Left vertical stem of K (acts as key shaft) -->
+  <rect x="276" y="296" width="112" height="408" fill="#0A0A0A"/>
+
+  <!-- Upper diagonal arm of K -->
+  <polygon points="388,488 572,296 708,296 496,512" fill="#0A0A0A"/>
+
+  <!-- Lower diagonal leg of K -->
+  <polygon points="388,512 496,488 712,704 572,704" fill="#0A0A0A"/>
+
+  <!-- Keyhole / Accent Cutout in Yellow & Black -->
+  <rect x="608" y="456" width="96" height="88" fill="#FFE500" stroke="#0A0A0A" stroke-width="24"/>
+</svg>
