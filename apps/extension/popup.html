@@ -73,6 +73,21 @@
       }
       button.sec { background: #ffffff; }
       button.danger { background: #ff3b30; color: #ffffff; }
+      .toast {
+        position: fixed;
+        bottom: 10px;
+        left: 14px;
+        right: 14px;
+        padding: 8px 10px;
+        border: 2px solid #111111;
+        box-shadow: 3px 3px 0 #111111;
+        font-size: 12px;
+        font-weight: 800;
+        display: none;
+        z-index: 99;
+      }
+      .toast.success { background: #22c55e; color: #111111; }
+      .toast.error { background: #ff3b30; color: #ffffff; }
       .row { display: flex; gap: 6px; margin-bottom: 8px; }
       .row > * { margin-bottom: 0; }
       .card {
@@ -169,6 +184,7 @@
     </div>
 
     <p id="status"></p>
+    <div id="toast" class="toast"></div>
     <script type="module" src="popup.js"></script>
   </body>
 </html>

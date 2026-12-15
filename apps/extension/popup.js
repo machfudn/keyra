@@ -3,6 +3,16 @@ const authView = document.getElementById('auth-view');
 const vaultView = document.getElementById('vault-view');
 const otpList = document.getElementById('otp-list');
 const statusEl = document.getElementById('status');
+const toastEl = document.getElementById('toast');
+let toastTimer = null;
+function showToast(msg, type = 'success') {
+  if (!toastEl) return;
+  toastEl.textContent = msg;
+  toastEl.className = `toast ${type}`;
+  toastEl.style.display = 'block';
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toastEl.style.display = 'none'; }, 2600);
+}
 
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 function base32Decode(str) {
