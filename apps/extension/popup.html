@@ -176,6 +176,68 @@
         background: #FEF08A;
         word-break: break-all;
       }
+      .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      #about-btn {
+        width: auto;
+        padding: 4px 8px;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      #about-modal {
+        display: none;
+        position: fixed;
+        inset: 0;
+        background: rgba(10, 10, 10, 0.55);
+        z-index: 50;
+        padding: 16px;
+        align-items: center;
+        justify-content: center;
+      }
+      #about-modal.open {
+        display: flex;
+      }
+      .about-box {
+        width: 100%;
+        background: #FFFDF7;
+        border: 3px solid #0A0A0A;
+        box-shadow: 5px 5px 0 #0A0A0A;
+        padding: 14px;
+      }
+      .about-box h3 {
+        margin: 0 0 6px;
+        font-size: 15px;
+        font-weight: 900;
+      }
+      .about-box p {
+        margin: 0 0 10px;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+      .about-links {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin-bottom: 10px;
+      }
+      .about-links a {
+        display: block;
+        padding: 6px 8px;
+        font-size: 12px;
+        font-weight: 800;
+        text-decoration: none;
+        color: #0A0A0A;
+        border: 2px solid #0A0A0A;
+        background: #FFFFFF;
+        box-shadow: 2px 2px 0 #0A0A0A;
+      }
+      .about-links a.primary {
+        background: #FEF08A;
+      }
     </style>
   </head>
   <body>
@@ -184,6 +246,19 @@
         <img src="icons/icon-32.png" alt="Keyra" class="brand-icon" />
         <span class="badge">KEYRA</span>
         <span class="subtitle">E2EE 2FA</span>
+      </div>
+      <button id="about-btn" type="button" class="sec">Tentang</button>
+    </div>
+
+    <div id="about-modal" role="dialog" aria-modal="true" aria-labelledby="about-title">
+      <div class="about-box">
+        <h3 id="about-title">Tentang Keyra</h3>
+        <p><strong>Author:</strong> Machfudin</p>
+        <div class="about-links">
+          <a href="https://github.com/machfudn" target="_blank" rel="noopener noreferrer" class="primary">GitHub Profile (@machfudn)</a>
+          <a href="https://github.com/machfudn/keyra/releases" target="_blank" rel="noopener noreferrer">Releases (Extension &amp; Mobile)</a>
+        </div>
+        <button id="close-about-btn" type="button" class="sec">Tutup</button>
       </div>
     </div>
 

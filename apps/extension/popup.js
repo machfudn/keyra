@@ -312,6 +312,17 @@ document.getElementById('reset-api-url-btn').onclick = () => {
   statusEl.textContent = '';
 };
 
+const aboutModal = document.getElementById('about-modal');
+document.getElementById('about-btn').onclick = () => {
+  aboutModal.classList.add('open');
+};
+document.getElementById('close-about-btn').onclick = () => {
+  aboutModal.classList.remove('open');
+};
+aboutModal.onclick = (e) => {
+  if (e.target === aboutModal) aboutModal.classList.remove('open');
+};
+
 document.getElementById('login-btn').onclick = async () => {
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
