@@ -7,13 +7,19 @@
     generateTOTP,
     generateHOTP,
     parseOtpAuthUri,
-    parseGoogleMigrationUri,
-    toOtpAuthUri,
     exportEncryptedJson,
     importEncryptedJson,
     type OtpPayload,
   } from '@keyra/shared';
   import { api, type AuthSession } from '$lib/api';
+  import '$lib/styles/brutal.css';
+  import { toasts } from '$lib/stores/toast';
+  import AuthForm from '$lib/components/AuthForm.svelte';
+  import OtpCard from '$lib/components/OtpCard.svelte';
+  import BrutalButton from '$lib/components/BrutalButton.svelte';
+  import BrutalInput from '$lib/components/BrutalInput.svelte';
+  import BrutalModal from '$lib/components/BrutalModal.svelte';
+  import ToastContainer from '$lib/components/ToastContainer.svelte';
 
   interface VaultItem {
     id: string;
@@ -27,23 +33,43 @@
   let email = '';
   let password = '';
   let masterPassword = '';
+  let authLoading = false;
+  let authError = '';
+
   let session: AuthSession | null = null;
   let masterKey: CryptoKey | null = null;
   let items: VaultItem[] = [];
-  let statusMsg = '';
-  let errorMsg = '';
+  let syncing = false;
 
-  // Add / Edit form
-  let showAdd = false;
+  // Search
+  let searchQuery = '';
+  let searchInputEl: HTMLInputElement | null = null;
+
+  // Add / Edit Modal
+  let modalOpen = false;
   let editingId: string | null = null;
   let editingVersion = 1;
+  let editingBasePayload: OtpPayload | null = null;
   let issuer = '';
   let accountName = '';
   let secret = '';
-  let showScanner = false;
+  let uriInput = '';
+  let savingOtp = false;
+
+  // Backup Modal
+  let backupOpen = false;
   let importText = '';
 
   let timer: ReturnType<typeof setInterval> | null = null;
+
+  $: filteredItems = items.filter((item) => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return true;
+    return (
+      (item.data.issuer || '').toLowerCase().includes(q) ||
+      (item.data.accountName || '').toLowerCase().includes(q)
+    );
+  });
 
   async function refreshCodes() {
     for (const item of items) {
@@ -77,21 +103,230 @@
       const msg = e instanceof Error ? e.message : '';
       if (msg.includes('401') || msg.toLowerCase().includes('expired')) {
         const rotated = await api.refresh(session.refreshToken);
-        session = { ...session, accessToken: rotated.accessToken, refreshToken: rotated.refreshToken };
+        session = {
+          ...session,
+          accessToken: rotated.accessToken,
+          refreshToken: rotated.refreshToken,
+        };
         return await fn(session.accessToken);
       }
       throw e;
     }
   }
 
-  async function incrementHotp(item: VaultItem) {
+  async function handleAuth() {
+    authError = '';
+    authLoading = true;
+    try {
+      session =
+        mode === 'register'
+          ? await api.register(email.trim(), password)
+          : await api.login(email.trim(), password);
+
+      masterKey = await deriveMasterKey(masterPassword, session.kdfSalt);
+      await syncVault();
+      toasts.show(mode === 'register' ? 'Akun dibuat & vault terbuka!' : 'Vault terbuka!', 'success');
+    } catch (e: unknown) {
+      authError = e instanceof Error ? e.message : 'Autentikasi gagal';
+    } finally {
+      authLoading = false;
+    }
+  }
+
+  async function syncVault() {
     if (!session || !masterKey) return;
-    const updated: OtpPayload = { ...item.data, counter: item.data.counter + 1 };
-    const blob = await encryptPayload(updated, masterKey);
-    await withAutoRefresh((t) =>
-      api.updateOtp(t, item.id, blob.encryptedPayload, blob.iv, item.version)
+    syncing = true;
+    try {
+      const { records } = await withAutoRefresh((t) => api.listOtps(t));
+      const decoded: VaultItem[] = [];
+      for (const r of records) {
+        if (r.deletedAt) continue;
+        try {
+          const data = await decryptPayload<OtpPayload>(
+            r.encryptedPayload,
+            r.iv,
+            masterKey
+          );
+          decoded.push({ id: r.id, version: r.version, data, code: '------', remaining: 30 });
+        } catch {
+          // Skip records that fail to decrypt with current master key
+        }
+      }
+      items = decoded;
+      await refreshCodes();
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'Gagal sinkronisasi', 'error');
+    } finally {
+      syncing = false;
+    }
+  }
+
+  function openAddModal() {
+    editingId = null;
+    editingVersion = 1;
+    editingBasePayload = null;
+    issuer = '';
+    accountName = '';
+    secret = '';
+    uriInput = '';
+    modalOpen = true;
+  }
+
+  function openEditModal(id: string) {
+    const found = items.find((i) => i.id === id);
+    if (!found) return;
+    editingId = found.id;
+    editingVersion = found.version;
+    editingBasePayload = found.data;
+    issuer = found.data.issuer;
+    accountName = found.data.accountName;
+    secret = found.data.secret;
+    uriInput = '';
+    modalOpen = true;
+  }
+
+  function handleUriPaste() {
+    const raw = uriInput.trim();
+    if (!raw.startsWith('otpauth://')) return;
+    try {
+      const parsed = parseOtpAuthUri(raw);
+      issuer = parsed.issuer || issuer;
+      accountName = parsed.accountName || accountName;
+      secret = parsed.secret || secret;
+      uriInput = '';
+      toasts.show('URI otpauth:// berhasil dibaca!', 'success');
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'URI tidak valid', 'error');
+    }
+  }
+
+  async function saveOtp() {
+    if (!session || !masterKey) return;
+    if (!issuer.trim() || !secret.trim()) {
+      toasts.show('Issuer dan Secret wajib diisi', 'error');
+      return;
+    }
+
+    savingOtp = true;
+    try {
+      const payload: OtpPayload = editingBasePayload
+        ? {
+            ...editingBasePayload,
+            issuer: issuer.trim(),
+            accountName: accountName.trim(),
+            secret: secret.trim().replace(/\s+/g, '').toUpperCase(),
+          }
+        : {
+            type: 'totp',
+            issuer: issuer.trim(),
+            accountName: accountName.trim(),
+            secret: secret.trim().replace(/\s+/g, '').toUpperCase(),
+            digits: 6,
+            period: 30,
+            algorithm: 'SHA1',
+          };
+
+      const blob = await encryptPayload(payload, masterKey);
+      if (editingId) {
+        await withAutoRefresh((t) =>
+          api.updateOtp(t, editingId!, blob.encryptedPayload, blob.iv, editingVersion)
+        );
+        toasts.show('OTP berhasil diperbarui!', 'success');
+      } else {
+        await withAutoRefresh((t) =>
+          api.createOtp(t, crypto.randomUUID(), blob.encryptedPayload, blob.iv)
+        );
+        toasts.show('OTP baru ditambahkan!', 'success');
+      }
+      modalOpen = false;
+      await syncVault();
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'Gagal menyimpan OTP', 'error');
+    } finally {
+      savingOtp = false;
+    }
+  }
+
+  async function deleteOtp(id: string) {
+    if (!session) return;
+    try {
+      await withAutoRefresh((t) => api.deleteOtp(t, id));
+      items = items.filter((i) => i.id !== id);
+      toasts.show('OTP dihapus', 'info');
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'Gagal menghapus OTP', 'error');
+    }
+  }
+
+  async function incrementHotp(id: string) {
+    const item = items.find((i) => i.id === id);
+    if (!item || !session || !masterKey || item.data.type !== 'hotp') return;
+    try {
+      const updated: OtpPayload = { ...item.data, counter: item.data.counter + 1 };
+      const blob = await encryptPayload(updated, masterKey);
+      await withAutoRefresh((t) =>
+        api.updateOtp(t, item.id, blob.encryptedPayload, blob.iv, item.version)
+      );
+      await syncVault();
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'Gagal update counter', 'error');
+    }
+  }
+
+  async function copyCode(code: string) {
+    try {
+      await navigator.clipboard.writeText(code);
+      toasts.show(`Kode ${code} disalin!`, 'success');
+    } catch {
+      toasts.show('Gagal menyalin ke clipboard', 'error');
+    }
+  }
+
+  async function handleExport() {
+    if (!masterKey) return;
+    const json = await exportEncryptedJson(
+      items.map((i) => i.data),
+      masterKey
     );
-    await syncVault();
+    await navigator.clipboard.writeText(json);
+    toasts.show('Backup terenkripsi disalin ke clipboard!', 'success');
+  }
+
+  async function handleImport() {
+    if (!masterKey || !session || !importText.trim()) return;
+    try {
+      const payloads = await importEncryptedJson(importText.trim(), masterKey);
+      for (const p of payloads) {
+        const blob = await encryptPayload(p, masterKey);
+        await withAutoRefresh((t) =>
+          api.createOtp(t, crypto.randomUUID(), blob.encryptedPayload, blob.iv)
+        );
+      }
+      importText = '';
+      backupOpen = false;
+      toasts.show(`${payloads.length} OTP berhasil diimpor!`, 'success');
+      await syncVault();
+    } catch (e: unknown) {
+      toasts.show(e instanceof Error ? e.message : 'Gagal mengimpor backup', 'error');
+    }
+  }
+
+  function logout() {
+    session = null;
+    masterKey = null;
+    items = [];
+    password = '';
+    masterPassword = '';
+    searchQuery = '';
+    toasts.show('Vault dikunci', 'info');
+  }
+
+  function handleGlobalKeydown(e: KeyboardEvent) {
+    if (!session || modalOpen || backupOpen) return;
+    if (e.key === '/' && document.activeElement !== searchInputEl) {
+      e.preventDefault();
+      searchInputEl?.focus();
+    }
   }
 
   onMount(() => {
@@ -101,292 +336,315 @@
   onDestroy(() => {
     if (timer) clearInterval(timer);
   });
-
-  async function handleAuth() {
-    errorMsg = '';
-    statusMsg = '';
-    try {
-      const res =
-        mode === 'register'
-          ? await api.register(email, password)
-          : await api.login(email, password);
-      session = {
-        accessToken: res.accessToken,
-        refreshToken: res.refreshToken,
-        email: res.user.email,
-        kdfSalt: res.user.kdfSalt,
-      };
-      masterKey = await deriveMasterKey(masterPassword || password, session.kdfSalt);
-      await syncVault();
-    } catch (e: unknown) {
-      errorMsg = e instanceof Error ? e.message : 'Auth failed';
-    }
-  }
-
-  interface OutboxOp {
-    op: 'create' | 'update' | 'delete';
-    id: string;
-    encryptedPayload?: string;
-    iv?: string;
-    version?: number;
-  }
-
-  function getOutbox(): OutboxOp[] {
-    try {
-      return JSON.parse(localStorage.getItem('keyra_outbox') || '[]');
-    } catch {
-      return [];
-    }
-  }
-
-  function setOutbox(ops: OutboxOp[]) {
-    localStorage.setItem('keyra_outbox', JSON.stringify(ops));
-  }
-
-  async function flushOutbox() {
-    if (!session) return;
-    const ops = getOutbox();
-    if (ops.length === 0) return;
-    const remaining: OutboxOp[] = [];
-    for (const item of ops) {
-      try {
-        if (item.op === 'create' && item.encryptedPayload && item.iv) {
-          await withAutoRefresh((t) => api.createOtp(t, item.encryptedPayload!, item.iv!, item.id));
-        } else if (item.op === 'update' && item.encryptedPayload && item.iv && item.version) {
-          await withAutoRefresh((t) => api.updateOtp(t, item.id, item.encryptedPayload!, item.iv!, item.version!));
-        } else if (item.op === 'delete') {
-          await withAutoRefresh((t) => api.deleteOtp(t, item.id));
-        }
-      } catch {
-        remaining.push(item);
-      }
-    }
-    setOutbox(remaining);
-  }
-
-  async function syncVault() {
-    if (!session || !masterKey) return;
-    await flushOutbox();
-    const { entries } = await withAutoRefresh((t) => api.listOtp(t));
-    const decoded: VaultItem[] = [];
-    for (const rec of entries) {
-      const data = await decryptPayload<OtpPayload>(
-        { encryptedPayload: rec.encryptedPayload, iv: rec.iv },
-        masterKey
-      );
-      const totp = await generateTOTP(data.secret, data.period, data.digits, data.algorithm);
-      decoded.push({
-        id: rec.id,
-        version: rec.version,
-        data,
-        code: totp.code,
-        remaining: totp.remainingSeconds,
-      });
-    }
-    items = decoded;
-    const pending = getOutbox().length;
-    statusMsg = pending > 0 ? `Synced (${pending} pending offline)` : `Synced ${items.length} accounts`;
-  }
-
-  async function addEntry(payload: OtpPayload) {
-    if (!session || !masterKey) return;
-    const id = crypto.randomUUID();
-    const blob = await encryptPayload(payload, masterKey);
-    try {
-      await withAutoRefresh((t) => api.createOtp(t, blob.encryptedPayload, blob.iv, id));
-      await syncVault();
-    } catch {
-      setOutbox([...getOutbox(), { op: 'create', id, encryptedPayload: blob.encryptedPayload, iv: blob.iv }]);
-      const totp = await generateTOTP(payload.secret, payload.period, payload.digits, payload.algorithm);
-      items = [...items, { id, version: 1, data: payload, code: totp.code, remaining: totp.remainingSeconds }];
-      statusMsg = 'Disimpan offline (antrean sync)';
-    }
-  }
-
-  async function handleManualAdd() {
-    if (!session || !masterKey) return;
-    const payload: OtpPayload = {
-      issuer: issuer || 'Custom',
-      accountName: accountName || 'Account',
-      secret: secret.toUpperCase().replace(/\s+/g, ''),
-      type: 'totp',
-      algorithm: 'SHA1',
-      digits: 6,
-      period: 30,
-      counter: 0,
-    };
-    if (editingId) {
-      const blob = await encryptPayload(payload, masterKey);
-      await api.updateOtp(session.accessToken, editingId, blob.encryptedPayload, blob.iv, editingVersion);
-      editingId = null;
-      await syncVault();
-    } else {
-      await addEntry(payload);
-    }
-    issuer = '';
-    accountName = '';
-    secret = '';
-    showAdd = false;
-  }
-
-  function startEdit(item: VaultItem) {
-    editingId = item.id;
-    editingVersion = item.version;
-    issuer = item.data.issuer;
-    accountName = item.data.accountName;
-    secret = item.data.secret;
-    showAdd = true;
-  }
-
-  async function handleDelete(id: string) {
-    if (!session) return;
-    try {
-      await withAutoRefresh((t) => api.deleteOtp(t, id));
-      await syncVault();
-    } catch {
-      setOutbox([...getOutbox(), { op: 'delete', id }]);
-      items = items.filter((i) => i.id !== id);
-      statusMsg = 'Dihapus offline (antrean sync)';
-    }
-  }
-
-  async function startQrScanner() {
-    const cap = (window as unknown as { Capacitor?: { isNativePlatform?: () => boolean } }).Capacitor;
-    if (cap?.isNativePlatform?.()) {
-      try {
-        const modName = '@capacitor-mlkit/barcode-scanning';
-        const { BarcodeScanner } = await import(/* @vite-ignore */ modName);
-        const { barcodes } = await BarcodeScanner.scan();
-        if (barcodes?.[0]?.rawValue) {
-          await handleImportString(barcodes[0].rawValue);
-        }
-        return;
-      } catch {
-        // Fallback to web scanner if native plugin unavailable
-      }
-    }
-    showScanner = true;
-    const { Html5Qrcode } = await import('html5-qrcode');
-    setTimeout(async () => {
-      const scanner = new Html5Qrcode('qr-reader');
-      await scanner.start(
-        { facingMode: 'environment' },
-        { fps: 10, qrbox: 250 },
-        async (decodedText) => {
-          await scanner.stop();
-          showScanner = false;
-          await handleImportString(decodedText);
-        },
-        () => {}
-      );
-    }, 100);
-  }
-
-  async function handleImportString(raw: string) {
-    if (!session || !masterKey) return;
-    errorMsg = '';
-    try {
-      let imported: OtpPayload[] = [];
-      const trimmed = raw.trim();
-      if (trimmed.startsWith('otpauth-migration://')) {
-        imported = parseGoogleMigrationUri(trimmed);
-      } else if (trimmed.startsWith('otpauth://')) {
-        imported = trimmed.split('\n').filter(Boolean).map(parseOtpAuthUri);
-      } else {
-        const pass = prompt('Masukkan passphrase file backup JSON terenkripsi:') || '';
-        imported = await importEncryptedJson(trimmed, pass);
-      }
-      const blobs = await Promise.all(imported.map((e) => encryptPayload(e, masterKey!)));
-      await api.bulkImportOtp(session.accessToken, blobs);
-      importText = '';
-      await syncVault();
-    } catch (e: unknown) {
-      errorMsg = e instanceof Error ? e.message : 'Import failed';
-    }
-  }
-
-  async function handleExportEncrypted() {
-    const pass = prompt('Buat passphrase untuk enkripsi file backup:') || '';
-    if (!pass) return;
-    const json = await exportEncryptedJson(
-      items.map((i) => i.data),
-      pass
-    );
-    const blob = new Blob([json], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'keyra-backup.json';
-    a.click();
-  }
-
-  function handleExportUris() {
-    const text = items.map((i) => toOtpAuthUri(i.data)).join('\n');
-    navigator.clipboard.writeText(text);
-    statusMsg = 'Copied otpauth:// URIs to clipboard';
-  }
 </script>
 
-<main style="max-width:520px;margin:2rem auto;padding:1rem;">
-  <h1 style="margin-bottom:0.5rem;">Keyra</h1>
-  {#if errorMsg}<p style="color:#f87171;">{errorMsg}</p>{/if}
-  {#if statusMsg}<p style="color:#34d399;">{statusMsg}</p>{/if}
+<svelte:window on:keydown={handleGlobalKeydown} />
 
-  {#if !session}
-    <div style="background:#1e293b;padding:1.5rem;border-radius:12px;">
-      <div style="display:flex;gap:0.5rem;margin-bottom:1rem;">
-        <button on:click={() => (mode = 'login')}>Login</button>
-        <button on:click={() => (mode = 'register')}>Register</button>
+{#if !session}
+  <main class="page-center">
+    <AuthForm
+      bind:mode
+      bind:email
+      bind:password
+      bind:masterPassword
+      loading={authLoading}
+      errorMsg={authError}
+      on:submit={handleAuth}
+    />
+  </main>
+{:else}
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <span class="badge">KEYRA</span>
+        <span class="user-email">{session.email}</span>
       </div>
-      <input bind:value={email} placeholder="Email" type="email" style="width:100%;margin-bottom:0.5rem;padding:0.5rem;" />
-      <input bind:value={password} placeholder="Account Password" type="password" style="width:100%;margin-bottom:0.5rem;padding:0.5rem;" />
-      <input bind:value={masterPassword} placeholder="E2EE Master Password (opsional jika sama)" type="password" style="width:100%;margin-bottom:1rem;padding:0.5rem;" />
-      <button on:click={handleAuth} style="width:100%;padding:0.75rem;">{mode === 'login' ? 'Masuk' : 'Daftar'}</button>
+      <div class="top-actions">
+        <BrutalButton size="sm" variant="secondary" on:click={syncVault} disabled={syncing}>
+          {syncing ? 'Sync...' : 'Sync'}
+        </BrutalButton>
+        <BrutalButton size="sm" variant="secondary" on:click={() => (backupOpen = true)}>
+          Backup
+        </BrutalButton>
+        <BrutalButton size="sm" variant="danger" on:click={logout}>
+          Kunci
+        </BrutalButton>
+      </div>
     </div>
-  {:else}
-    <div style="display:flex;gap:0.5rem;flex-wrap:wrap;margin-bottom:1rem;">
-      <button on:click={() => (showAdd = !showAdd)}>+ Tambah Manual</button>
-      <button on:click={startQrScanner}>Scan QR</button>
-      <button on:click={syncVault}>Sync</button>
-      <button on:click={handleExportEncrypted}>Export JSON</button>
-      <button on:click={handleExportUris}>Export URI</button>
-      <button on:click={() => { session = null; masterKey = null; items = []; }}>Logout</button>
+  </header>
+
+  <main class="container">
+    <div class="toolbar">
+      <div class="search-box">
+        <BrutalInput
+          id="search-otp"
+          type="search"
+          bind:inputEl={searchInputEl}
+          bind:value={searchQuery}
+          placeholder="Cari issuer atau akun... (tekan /)"
+        />
+      </div>
+      <BrutalButton on:click={openAddModal}>+ Tambah OTP</BrutalButton>
     </div>
 
-    {#if showScanner}
-      <div id="qr-reader" style="width:100%;margin-bottom:1rem;"></div>
+    {#if filteredItems.length === 0}
+      <div class="empty-state">
+        {#if items.length === 0}
+          <h3>Vault Masih Kosong</h3>
+          <p>Tambahkan akun 2FA pertama Anda dengan tombol <strong>+ Tambah OTP</strong>.</p>
+        {:else}
+          <h3>Tidak Ditemukan</h3>
+          <p>Tidak ada OTP yang cocok dengan pencarian "{searchQuery}".</p>
+        {/if}
+      </div>
+    {:else}
+      <section class="grid">
+        {#each filteredItems as item (item.id)}
+          <OtpCard
+            id={item.id}
+            data={item.data}
+            code={item.code}
+            remaining={item.remaining}
+            on:copy={(e) => copyCode(e.detail)}
+            on:edit={(e) => openEditModal(e.detail)}
+            on:delete={(e) => deleteOtp(e.detail)}
+            on:incrementHotp={(e) => incrementHotp(e.detail)}
+          />
+        {/each}
+      </section>
     {/if}
+  </main>
 
-    {#if showAdd}
-      <div style="background:#1e293b;padding:1rem;border-radius:8px;margin-bottom:1rem;">
-        <input bind:value={issuer} placeholder="Issuer (e.g. GitHub)" style="width:100%;margin-bottom:0.5rem;padding:0.4rem;" />
-        <input bind:value={accountName} placeholder="Account (e.g. user@mail.com)" style="width:100%;margin-bottom:0.5rem;padding:0.4rem;" />
-        <input bind:value={secret} placeholder="Base32 Secret" style="width:100%;margin-bottom:0.5rem;padding:0.4rem;" />
-        <button on:click={handleManualAdd}>Simpan</button>
+  <BrutalModal
+    open={modalOpen}
+    title={editingId ? 'Edit OTP' : 'Tambah OTP Baru'}
+    on:close={() => (modalOpen = false)}
+  >
+    <form class="modal-form" on:submit|preventDefault={saveOtp}>
+      {#if !editingId}
+        <div class="uri-helper">
+          <BrutalInput
+            id="otp-uri"
+            label="Paste otpauth:// URI (Opsional)"
+            bind:value={uriInput}
+            placeholder="otpauth://totp/GitHub:user@mail.com?secret=..."
+          />
+          <BrutalButton size="sm" variant="secondary" on:click={handleUriPaste}>
+            Parse URI
+          </BrutalButton>
+        </div>
+      {/if}
+
+      <BrutalInput
+        id="otp-issuer"
+        label="Title / Issuer"
+        bind:value={issuer}
+        placeholder="Contoh: GitHub, Google, AWS"
+        required
+      />
+
+      <BrutalInput
+        id="otp-account"
+        label="Akun / Email"
+        bind:value={accountName}
+        placeholder="Contoh: user@domain.com"
+      />
+
+      <BrutalInput
+        id="otp-secret"
+        label="Secret Key (Base32)"
+        bind:value={secret}
+        placeholder="JBSWY3DPEHPK3PXP"
+        mono
+        required
+      />
+
+      <div class="modal-actions">
+        <BrutalButton variant="secondary" on:click={() => (modalOpen = false)}>
+          Batal
+        </BrutalButton>
+        <BrutalButton type="submit" disabled={savingOtp}>
+          {savingOtp ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Tambah OTP'}
+        </BrutalButton>
       </div>
-    {/if}
+    </form>
+  </BrutalModal>
 
-    <div style="margin-bottom:1rem;">
-      <textarea bind:value={importText} placeholder="Paste otpauth://, otpauth-migration://, atau Encrypted JSON..." rows="2" style="width:100%;padding:0.4rem;"></textarea>
-      <button on:click={() => handleImportString(importText)}>Import</button>
+  <BrutalModal open={backupOpen} title="Backup & Restore Terenkripsi" on:close={() => (backupOpen = false)}>
+    <div class="modal-form">
+      <p class="backup-desc">
+        Ekspor atau impor seluruh vault dalam format JSON terenkripsi (menggunakan Master Password Anda).
+      </p>
+      <BrutalButton variant="secondary" fullWidth on:click={handleExport}>
+        Salin Backup Terenkripsi ke Clipboard
+      </BrutalButton>
+
+      <div class="divider">ATAU IMPOR</div>
+
+      <textarea
+        class="backup-textarea mono"
+        rows="5"
+        bind:value={importText}
+        placeholder="Tempel JSON backup terenkripsi di sini..."
+      ></textarea>
+
+      <BrutalButton fullWidth on:click={handleImport} disabled={!importText.trim()}>
+        Impor Backup
+      </BrutalButton>
     </div>
+  </BrutalModal>
+{/if}
 
-    {#each items as item (item.id)}
-      <div style="background:#1e293b;padding:1rem;border-radius:10px;margin-bottom:0.75rem;display:flex;justify-content:space-between;align-items:center;">
-        <div>
-          <div style="font-size:0.85rem;color:#94a3b8;">{item.data.issuer} — {item.data.accountName}</div>
-          <div style="font-size:1.75rem;font-weight:bold;letter-spacing:0.15em;">{item.code}</div>
-        </div>
-        <div style="text-align:right;">
-          {#if item.data.type === 'hotp'}
-            <button on:click={() => incrementHotp(item)}>+1</button>
-          {:else}
-            <div style="font-size:0.8rem;color:#38bdf8;">{item.remaining}s</div>
-          {/if}
-          <button on:click={() => navigator.clipboard.writeText(item.code)}>Copy</button>
-          <button on:click={() => startEdit(item)}>Edit</button>
-          <button on:click={() => handleDelete(item.id)} style="color:#f87171;">Del</button>
-        </div>
-      </div>
-    {/each}
-  {/if}
-</main>
+<ToastContainer />
+
+<style>
+  .page-center {
+    min-height: 100dvh;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px 0;
+  }
+
+  .topbar {
+    position: sticky;
+    top: 0;
+    z-index: 40;
+    background: var(--bg-surface);
+    border-bottom: var(--border);
+  }
+
+  .topbar-inner {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 12px 16px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .badge {
+    background: var(--accent);
+    border: var(--border);
+    box-shadow: var(--shadow-sm);
+    padding: 4px 10px;
+    font-weight: 800;
+    font-size: 0.95rem;
+    letter-spacing: 0.04em;
+  }
+
+  .user-email {
+    font-size: 0.85rem;
+    font-weight: 700;
+    color: var(--ink-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .top-actions {
+    display: flex;
+    gap: 8px;
+  }
+
+  .container {
+    max-width: 1040px;
+    margin: 0 auto;
+    padding: 20px 16px 48px;
+  }
+
+  .toolbar {
+    display: flex;
+    gap: 12px;
+    align-items: flex-end;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+
+  .search-box {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+    gap: 16px;
+  }
+
+  .empty-state {
+    background: var(--bg-surface);
+    border: var(--border);
+    box-shadow: var(--shadow);
+    padding: 36px 20px;
+    text-align: center;
+  }
+
+  .empty-state h3 {
+    margin: 0 0 8px;
+    font-size: 1.15rem;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+
+  .empty-state p {
+    margin: 0;
+    color: var(--ink-muted);
+    font-size: 0.9rem;
+  }
+
+  .modal-form {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .uri-helper {
+    display: flex;
+    gap: 8px;
+    align-items: flex-end;
+    padding-bottom: 10px;
+    border-bottom: 2px dashed var(--ink);
+  }
+
+  .modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 6px;
+  }
+
+  .backup-desc {
+    margin: 0;
+    font-size: 0.85rem;
+    color: var(--ink-muted);
+    line-height: 1.4;
+  }
+
+  .divider {
+    text-align: center;
+    font-size: 0.72rem;
+    font-weight: 800;
+    color: var(--ink-muted);
+    letter-spacing: 0.08em;
+  }
+
+  .backup-textarea {
+    width: 100%;
+    padding: 10px;
+    border: var(--border);
+    background: var(--bg-paper);
+    color: var(--ink);
+    font-size: 0.8rem;
+    resize: vertical;
+  }
+</style>
