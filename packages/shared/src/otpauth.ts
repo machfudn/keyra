@@ -1,4 +1,4 @@
-import { base32Encode, type OtpAlgorithm, type OtpPayload, type OtpType } from './totp.js';
+import { base32Decode, base32Encode, type OtpAlgorithm, type OtpPayload, type OtpType } from './totp.js';
 import { deriveMasterKey, encryptPayload, decryptPayload, toBase64 } from './crypto.js';
 
 export function parseOtpAuthUri(uri: string): OtpPayload {
@@ -202,4 +202,70 @@ export async function importEncryptedJson(
     { iv: parsed.iv, encryptedPayload: parsed.encryptedPayload },
     key
   );
+}
+
+function writeVarint(out: number[], value: number): void {
+  let v = value >>> 0;
+  while (v >= 0x80) {
+    out.push((v & 0x7f) | 0x80);
+    v >>>= 7;
+  }
+  out.push(v);
+}
+
+function writeBytesField(out: number[], fieldNum: number, bytes: Uint8Array): void {
+  writeVarint(out, (fieldNum << 3) | 2);
+  writeVarint(out, bytes.length);
+  for (let i = 0; i < bytes.length; i++) out.push(bytes[i]);
+}
+
+function writeVarintField(out: number[], fieldNum: number, value: number): void {
+  writeVarint(out, (fieldNum << 3) | 0);
+  writeVarint(out, value);
+}
+
+function encodeOtpParameters(entry: OtpPayload): Uint8Array {
+  const out: number[] = [];
+  const enc = new TextEncoder();
+  const secretBytes = base32Decode(entry.secret);
+  writeBytesField(out, 1, secretBytes);
+  const label = entry.issuer ? `${entry.issuer}:${entry.accountName}` : entry.accountName;
+  if (label) writeBytesField(out, 2, enc.encode(label));
+  if (entry.issuer) writeBytesField(out, 3, enc.encode(entry.issuer));
+  const alg = entry.algorithm === 'SHA256' ? 2 : entry.algorithm === 'SHA512' ? 3 : 1;
+  writeVarintField(out, 4, alg);
+  const digits = entry.digits === 8 ? 2 : 1;
+  writeVarintField(out, 5, digits);
+  const type = entry.type === 'hotp' ? 1 : 2;
+  writeVarintField(out, 6, type);
+  if (entry.type === 'hotp') writeVarintField(out, 7, entry.counter ?? 0);
+  return new Uint8Array(out);
+}
+
+/**
+ * Encodes OTP entries into Google Authenticator `otpauth-migration://offline?data=...` URIs,
+ * chunked into batches (default 10 per QR code).
+ */
+export function encodeOtpAuthMigration(entries: OtpPayload[], batchSize = 10): string[] {
+  if (entries.length === 0) return [];
+  const batchId = Math.floor(Math.random() * 0x7fffffff);
+  const totalBatches = Math.ceil(entries.length / batchSize);
+  const uris: string[] = [];
+
+  for (let i = 0; i < totalBatches; i++) {
+    const chunk = entries.slice(i * batchSize, (i + 1) * batchSize);
+    const out: number[] = [];
+    for (const entry of chunk) {
+      writeBytesField(out, 1, encodeOtpParameters(entry));
+    }
+    writeVarintField(out, 2, 1); // version = 1
+    writeVarintField(out, 3, totalBatches);
+    writeVarintField(out, 4, i);
+    writeVarintField(out, 5, batchId);
+
+    const data = encodeURIComponent(toBase64(new Uint8Array(out)));
+    uris.push(`otpauth-migration://offline?data=${data}`);
+  }
+
+  return uris;
 }
