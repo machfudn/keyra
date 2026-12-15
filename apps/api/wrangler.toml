@@ -3,9 +3,8 @@ main = "src/index.ts"
 compatibility_date = "2024-11-01"
 
 [vars]
-ALLOWED_ORIGINS = "https://app.keyra.zetn.web.id,http://localhost:5173,http://localhost:4173"
-CHROME_EXTENSION_ID = ""
-JWT_SECRET = "dev-secret-change-in-production-via-wrangler-secret"
+ALLOWED_ORIGINS = "https://keyra-app.zetn.web.id,http://localhost:5173,http://localhost:4173"
+CHROME_EXTENSION_ID = "ioeahhghlbkefocamdeglbhcjgjjafjn"
 
 [[d1_databases]]
 binding = "DB"
