@@ -59,16 +59,34 @@ async function decryptBlob(blob, key) {
 let cachedEntries = [];
 let tickTimer = null;
 
+const searchInput = document.getElementById('search-otp');
+if (searchInput) {
+  searchInput.addEventListener('input', () => renderVault());
+}
+
 async function renderVault() {
   otpList.innerHTML = '';
-  for (const item of cachedEntries) {
+  const q = (searchInput?.value || '').trim().toLowerCase();
+  const filtered = q
+    ? cachedEntries.filter(
+        (item) =>
+          (item.issuer || '').toLowerCase().includes(q) ||
+          (item.accountName || '').toLowerCase().includes(q)
+      )
+    : cachedEntries;
+
+  for (const item of filtered) {
     const { code, remaining } = await generateTOTP(item.secret, item.period || 30, item.digits || 6);
     const div = document.createElement('div');
     div.className = 'card';
-    div.innerHTML = `<div><div style="font-size:12px;color:#94a3b8">${item.issuer} (${item.accountName})</div><div class="code">${code}</div></div><div style="text-align:right"><div style="font-size:11px;color:#38bdf8">${remaining}s</div><button style="width:auto;padding:4px 8px;margin:0" data-copy="${code}">Copy</button> <button style="width:auto;padding:4px 8px;margin:0;background:#dc2626" data-del="${item.id || ''}">Del</button></div>`;
+    div.innerHTML = `<div><div class="issuer">${item.issuer || 'Tanpa Nama'}</div><div class="account">${item.accountName || ''}</div><div class="code">${code}</div></div><div style="text-align:right;flex-shrink:0;"><div class="timer" style="color:${remaining <= 5 ? '#ff3b30' : '#111111'}">${remaining}s</div><div class="row" style="margin:0;"><button style="width:auto;padding:4px 8px;margin:0;" data-copy="${code}">Copy</button><button class="danger" style="width:auto;padding:4px 8px;margin:0;" data-del="${item.id || ''}">Del</button></div></div>`;
     div.querySelector('[data-copy]').onclick = (e) => {
       navigator.clipboard.writeText(e.target.dataset.copy);
-      statusEl.textContent = 'Copied!';
+      e.target.textContent = 'COPIED!';
+      statusEl.textContent = `Kode ${e.target.dataset.copy} disalin!`;
+      setTimeout(() => {
+        e.target.textContent = 'Copy';
+      }, 1200);
     };
     div.querySelector('[data-del]').onclick = async (e) => {
       const id = e.target.dataset.del;
