@@ -19,6 +19,7 @@
   import BrutalButton from '$lib/components/BrutalButton.svelte';
   import BrutalInput from '$lib/components/BrutalInput.svelte';
   import BrutalModal from '$lib/components/BrutalModal.svelte';
+  import ExportModal from '$lib/components/ExportModal.svelte';
   import ToastContainer from '$lib/components/ToastContainer.svelte';
 
   interface VaultItem {
@@ -58,6 +59,7 @@
 
   // Backup Modal
   let backupOpen = false;
+  let exportQrOpen = false;
   let importText = '';
 
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -367,6 +369,9 @@
         <BrutalButton size="sm" variant="secondary" on:click={() => (backupOpen = true)}>
           Backup
         </BrutalButton>
+        <BrutalButton size="sm" variant="secondary" on:click={() => (exportQrOpen = true)}>
+          Export QR
+        </BrutalButton>
         <BrutalButton size="sm" variant="danger" on:click={logout}>
           Kunci
         </BrutalButton>
@@ -470,6 +475,8 @@
       </div>
     </form>
   </BrutalModal>
+
+  <ExportModal bind:open={exportQrOpen} accounts={entries} />
 
   <BrutalModal open={backupOpen} title="Backup & Restore Terenkripsi" on:close={() => (backupOpen = false)}>
     <div class="modal-form">
