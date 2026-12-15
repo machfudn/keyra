@@ -372,6 +372,12 @@
         <BrutalButton size="sm" variant="secondary" on:click={() => (exportQrOpen = true)}>
           Export QR
         </BrutalButton>
+        <a
+          href="/about"
+          style="display:inline-flex;align-items:center;padding:6px 10px;font-size:12px;font-weight:800;text-decoration:none;color:#0A0A0A;border:2px solid #0A0A0A;background:#FFFFFF;box-shadow:2px 2px 0 #0A0A0A;"
+        >
+          Tentang
+        </a>
         <BrutalButton size="sm" variant="danger" on:click={logout}>
           Kunci
         </BrutalButton>
