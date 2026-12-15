@@ -154,11 +154,12 @@ async function syncFromServer() {
 }
 
 (async function init() {
-  const st = await chrome.storage.local.get(['accessToken', 'entries']);
+  const st = await chrome.storage.local.get(['apiUrl', 'accessToken', 'entries']);
   if (st.accessToken && Array.isArray(st.entries)) {
     cachedEntries = st.entries;
     authView.style.display = 'none';
     vaultView.style.display = 'block';
+    updateServerBadge(st.apiUrl);
     renderVault();
     tickTimer = setInterval(renderVault, 1000);
   }
@@ -277,11 +278,46 @@ document.getElementById('qr-file').onchange = async (e) => {
   }
 };
 
+const DEFAULT_API_URL = 'https://keyra-api.zetn.web.id';
+
+function normalizeApiUrl(raw) {
+  const trimmed = (raw || '').trim().replace(/\/+$/, '');
+  if (!trimmed) return DEFAULT_API_URL;
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error('URL server tidak valid');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('URL server harus menggunakan http:// atau https://');
+  }
+  return parsed.origin + parsed.pathname.replace(/\/+$/, '');
+}
+
+function updateServerBadge(apiUrl) {
+  const badge = document.getElementById('server-badge');
+  if (!badge) return;
+  if (apiUrl && apiUrl !== DEFAULT_API_URL) {
+    badge.textContent = `Server: ${apiUrl}`;
+    badge.style.display = 'block';
+  } else {
+    badge.textContent = '';
+    badge.style.display = 'none';
+  }
+}
+
+document.getElementById('reset-api-url-btn').onclick = () => {
+  document.getElementById('api-url').value = DEFAULT_API_URL;
+  statusEl.textContent = '';
+};
+
 document.getElementById('login-btn').onclick = async () => {
-  const apiUrl = document.getElementById('api-url').value.trim();
   const email = document.getElementById('email').value.trim();
   const password = document.getElementById('password').value;
   try {
+    const apiUrl = normalizeApiUrl(document.getElementById('api-url').value);
+    document.getElementById('api-url').value = apiUrl;
     const res = await fetch(`${apiUrl}/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -302,6 +338,7 @@ document.getElementById('login-btn').onclick = async () => {
     });
     authView.style.display = 'none';
     vaultView.style.display = 'block';
+    updateServerBadge(apiUrl);
     renderVault();
     setInterval(renderVault, 1000);
   } catch (err) {

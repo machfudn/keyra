@@ -135,6 +135,47 @@
         box-shadow: 2px 2px 0 #0A0A0A;
         flex-shrink: 0;
       }
+      #custom-server-details {
+        margin-top: 10px;
+        border: 2px solid #0A0A0A;
+        background: #FFFDF7;
+        padding: 6px 8px;
+      }
+      #custom-server-details summary {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.04em;
+        cursor: pointer;
+        user-select: none;
+      }
+      .api-url-row {
+        display: flex;
+        gap: 6px;
+        margin-top: 8px;
+        align-items: center;
+      }
+      .api-url-row input {
+        margin-bottom: 0;
+        flex: 1;
+        font-size: 12px;
+      }
+      #reset-api-url-btn {
+        width: auto;
+        padding: 6px 10px;
+        font-size: 11px;
+        flex-shrink: 0;
+      }
+      #server-badge {
+        display: none;
+        font-size: 11px;
+        font-weight: 700;
+        padding: 3px 6px;
+        margin-bottom: 8px;
+        border: 2px solid #0A0A0A;
+        background: #FEF08A;
+        word-break: break-all;
+      }
     </style>
   </head>
   <body>
@@ -147,13 +188,20 @@
     </div>
 
     <div id="auth-view">
-      <input id="api-url" value="https://keyra-api.zetn.web.id" placeholder="API URL" />
       <input id="email" type="email" placeholder="Email" />
       <input id="password" type="password" placeholder="Password" />
       <button id="login-btn">Login &amp; Sync</button>
+      <details id="custom-server-details">
+        <summary>Custom Server</summary>
+        <div class="api-url-row">
+          <input id="api-url" type="url" value="https://keyra-api.zetn.web.id" placeholder="https://keyra-api.zetn.web.id" />
+          <button id="reset-api-url-btn" type="button" class="sec">Reset</button>
+        </div>
+      </details>
     </div>
 
     <div id="vault-view" style="display:none;">
+      <div id="server-badge"></div>
       <div class="row">
         <button id="sync-btn" class="sec">Sync</button>
         <button id="toggle-add-btn">+ Tambah</button>
