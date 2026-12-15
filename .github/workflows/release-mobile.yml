@@ -50,6 +50,8 @@ jobs:
 
       - name: Install dependencies & build web
         if: steps.version.outputs.changed == 'true'
+        env:
+          VITE_API_URL: ${{ vars.VITE_API_URL }}
         run: |
           npm ci
           npm run build
