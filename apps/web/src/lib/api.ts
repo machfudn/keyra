@@ -1,4 +1,8 @@
-const API_BASE = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8787';
+const DEFAULT_API_BASE = import.meta.env.DEV
+  ? 'http://127.0.0.1:8787'
+  : 'https://keyra-api.zetn.web.id';
+
+const API_BASE = import.meta.env.VITE_API_URL || DEFAULT_API_BASE;
 
 export interface AuthSession {
   accessToken: string;
