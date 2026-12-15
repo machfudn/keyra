@@ -356,6 +356,7 @@
   <header class="topbar">
     <div class="topbar-inner">
       <div class="brand">
+        <img src="/favicon.svg" alt="Keyra" class="brand-icon" />
         <span class="badge">KEYRA</span>
         <span class="user-email">{session.email}</span>
       </div>
@@ -646,5 +647,12 @@
     color: var(--ink);
     font-size: 0.8rem;
     resize: vertical;
+  }
+  .brand-icon {
+    width: 28px;
+    height: 28px;
+    border: 2px solid #0A0A0A;
+    box-shadow: 2px 2px 0 #0A0A0A;
+    flex-shrink: 0;
   }
 </style>
