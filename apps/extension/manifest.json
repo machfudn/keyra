@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Keyra Authenticator",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "End-to-End Encrypted TOTP/HOTP Authenticator synced with your Keyra account.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["http://127.0.0.1:8787/*", "https://*/*"],
