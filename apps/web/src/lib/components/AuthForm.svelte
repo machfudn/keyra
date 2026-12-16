@@ -17,7 +17,9 @@
 
 <div class="auth-wrap">
   <div class="brand-banner">
-    <div class="brand-badge">E2EE</div>
+    <div class="brand-badge" aria-hidden="true">
+    <img src="/favicon.svg" alt="Keyra" class="brand-logo" />
+  </div>
     <div>
       <h1>KEYRA</h1>
       <p>Zero-Knowledge 2FA Authenticator</p>
@@ -228,5 +230,11 @@
     margin-top: 4px;
     background: #16a34a;
     border: 1.5px solid var(--border);
+  }
+
+  .brand-logo {
+    width: 28px;
+    height: 28px;
+    display: block;
   }
 </style>
