@@ -34,6 +34,7 @@
   let email = '';
   let password = '';
   let masterPassword = '';
+  let useCustomMasterPassword = false;
   let authLoading = false;
   let authError = '';
 
@@ -120,12 +121,21 @@
     authError = '';
     authLoading = true;
     try {
-      session =
+      const res =
         mode === 'register'
           ? await api.register(email.trim(), password)
           : await api.login(email.trim(), password);
 
-      masterKey = await deriveMasterKey(masterPassword, session.kdfSalt);
+      session = {
+        accessToken: res.accessToken,
+        refreshToken: res.refreshToken,
+        email: res.user.email,
+        kdfSalt: res.user.kdfSalt,
+      };
+
+      const encryptionKeyInput =
+        useCustomMasterPassword && masterPassword.trim() ? masterPassword : password;
+      masterKey = await deriveMasterKey(encryptionKeyInput, session.kdfSalt);
       await syncVault();
       toasts.show(mode === 'register' ? 'Akun dibuat & vault terbuka!' : 'Vault terbuka!', 'success');
     } catch (e: unknown) {
@@ -139,9 +149,9 @@
     if (!session || !masterKey) return;
     syncing = true;
     try {
-      const { records } = await withAutoRefresh((t) => api.listOtps(t));
+      const { entries } = await withAutoRefresh((t) => api.listOtp(t));
       const decoded: VaultItem[] = [];
-      for (const r of records) {
+      for (const r of entries) {
         if (r.deletedAt) continue;
         try {
           const data = await decryptPayload<OtpPayload>(
@@ -349,6 +359,7 @@
       bind:email
       bind:password
       bind:masterPassword
+      bind:useCustomMasterPassword
       loading={authLoading}
       errorMsg={authError}
       on:submit={handleAuth}

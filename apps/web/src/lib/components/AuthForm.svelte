@@ -8,6 +8,7 @@
   export let email = '';
   export let password = '';
   export let masterPassword = '';
+  export let useCustomMasterPassword = false;
   export let loading = false;
   export let errorMsg = '';
 
@@ -72,19 +73,30 @@
         required
       />
 
-      <BrutalInput
-        id="auth-master"
-        label="Master Password (Enkripsi Lokal)"
-        type="password"
-        bind:value={masterPassword}
-        placeholder="Tidak pernah dikirim ke server"
-        autocomplete="off"
-        required
-      />
+      <label class="advanced-toggle">
+        <input type="checkbox" bind:checked={useCustomMasterPassword} />
+        <span>Gunakan Master Password terpisah (Opsional)</span>
+      </label>
 
-      <p class="hint">
-        Master Password digunakan untuk mengenkripsi &amp; mendekripsi vault OTP langsung di perangkat Anda.
-      </p>
+      {#if useCustomMasterPassword}
+        <BrutalInput
+          id="auth-master"
+          label="Master Password (Enkripsi Lokal)"
+          type="password"
+          bind:value={masterPassword}
+          placeholder="Tidak pernah dikirim ke server"
+          autocomplete="off"
+          required
+        />
+      {/if}
+
+      <div class="encryption-badge">
+        <span class="badge-dot" aria-hidden="true"></span>
+        <span>
+          <strong>Enkripsi Lokal Aktif:</strong> Vault OTP dienkripsi langsung di perangkat Anda
+          {useCustomMasterPassword ? ' menggunakan Master Password.' : ' menggunakan Password Akun.'}
+        </span>
+      </div>
 
       <BrutalButton type="submit" fullWidth disabled={loading}>
         {loading
@@ -179,10 +191,42 @@
     gap: 14px;
   }
 
-  .hint {
-    margin: 0;
+  .advanced-toggle {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.82rem;
+    font-weight: 700;
+    color: var(--ink);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .advanced-toggle input[type='checkbox'] {
+    width: 16px;
+    height: 16px;
+    accent-color: var(--ink);
+    cursor: pointer;
+  }
+
+  .encryption-badge {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    padding: 10px 12px;
+    background: var(--bg);
+    border: 2px solid var(--border);
     font-size: 0.78rem;
     color: var(--ink-muted);
     line-height: 1.4;
+  }
+
+  .badge-dot {
+    flex-shrink: 0;
+    width: 8px;
+    height: 8px;
+    margin-top: 4px;
+    background: #16a34a;
+    border: 1.5px solid var(--border);
   }
 </style>
