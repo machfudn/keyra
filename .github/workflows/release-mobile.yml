@@ -62,10 +62,18 @@ jobs:
         run: |
           npx cap add android
           npx cap sync android
+          node -e '
+            const fs = require("fs");
+            const p = "android/app/build.gradle";
+            let g = fs.readFileSync(p, "utf8");
+            g = g.replace("minifyEnabled false", "minifyEnabled true\n            shrinkResources true\n            signingConfig signingConfigs.debug");
+            g = g.replace("buildTypes {", "splits {\n        abi {\n            enable true\n            reset()\n            include \"arm64-v8a\"\n            universalApk false\n        }\n    }\n    buildTypes {");
+            fs.writeFileSync(p, g);
+          '
           cd android
           chmod +x gradlew
-          ./gradlew assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk ../../../keyra-mobile-v${{ steps.version.outputs.new_version }}.apk
+          ./gradlew assembleRelease
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk ../../../keyra-mobile-v${{ steps.version.outputs.new_version }}.apk
 
       - name: Create GitHub Release
         if: steps.version.outputs.changed == 'true'
