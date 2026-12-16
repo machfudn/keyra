@@ -323,19 +323,45 @@ aboutModal.onclick = (e) => {
   if (e.target === aboutModal) aboutModal.classList.remove('open');
 };
 
-document.getElementById('login-btn').onclick = async () => {
+let authMode = 'login';
+const tabLoginBtn = document.getElementById('tab-login');
+const tabRegisterBtn = document.getElementById('tab-register');
+const loginBtn = document.getElementById('login-btn');
+const passwordInput = document.getElementById('password');
+const togglePwBtn = document.getElementById('toggle-pw-btn');
+
+function setAuthMode(mode) {
+  authMode = mode;
+  const isLogin = mode === 'login';
+  tabLoginBtn.classList.toggle('sec', !isLogin);
+  tabRegisterBtn.classList.toggle('sec', isLogin);
+  tabLoginBtn.style.background = isLogin ? '#ffe066' : '';
+  tabRegisterBtn.style.background = !isLogin ? '#ffe066' : '';
+  loginBtn.textContent = isLogin ? 'Login & Sync' : 'Daftar & Sync';
+}
+
+tabLoginBtn.onclick = () => setAuthMode('login');
+tabRegisterBtn.onclick = () => setAuthMode('register');
+togglePwBtn.onclick = () => {
+  const show = passwordInput.type === 'password';
+  passwordInput.type = show ? 'text' : 'password';
+  togglePwBtn.textContent = show ? 'HIDE' : 'SHOW';
+};
+
+loginBtn.onclick = async () => {
   const email = document.getElementById('email').value.trim();
-  const password = document.getElementById('password').value;
+  const password = passwordInput.value;
   try {
     const apiUrl = normalizeApiUrl(document.getElementById('api-url').value);
     document.getElementById('api-url').value = apiUrl;
-    const res = await fetch(`${apiUrl}/auth/login`, {
+    const endpoint = authMode === 'register' ? '/auth/register' : '/auth/login';
+    const res = await fetch(`${apiUrl}${endpoint}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email, password, deviceName: 'Chrome Extension' }),
     });
     const data = await res.json();
-    if (!res.ok) throw new Error(data.error || 'Login failed');
+    if (!res.ok) throw new Error(data.error || (authMode === 'register' ? 'Register failed' : 'Login failed'));
     const key = await deriveKey(password, data.user.kdfSalt);
     const otpRes = await fetch(`${apiUrl}/otp`, { headers: { Authorization: `Bearer ${data.accessToken}` } });
     const otpData = await otpRes.json();

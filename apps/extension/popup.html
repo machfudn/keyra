@@ -263,8 +263,15 @@
     </div>
 
     <div id="auth-view">
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:8px;">
+        <button id="tab-login" type="button" style="margin:0;background:#ffe066;color:#111;border:2px solid #111;font-weight:800;">Masuk</button>
+        <button id="tab-register" type="button" class="sec" style="margin:0;">Daftar</button>
+      </div>
       <input id="email" type="email" placeholder="Email" />
-      <input id="password" type="password" placeholder="Password" />
+      <div style="position:relative;display:flex;align-items:center;">
+        <input id="password" type="password" placeholder="Password" style="padding-right:58px;" />
+        <button id="toggle-pw-btn" type="button" class="sec" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;margin:0;padding:3px 7px;font-size:10px;font-weight:800;">SHOW</button>
+      </div>
       <button id="login-btn">Login &amp; Sync</button>
       <details id="custom-server-details">
         <summary>Custom Server</summary>
