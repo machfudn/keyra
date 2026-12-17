@@ -194,13 +194,24 @@ async function syncFromServer() {
   statusEl.textContent = `Synced ${cachedEntries.length} accounts`;
 }
 
+function maskEmail(email) {
+  const trimmed = String(email || '').trim();
+  const atIndex = trimmed.indexOf('@');
+  if (atIndex === -1) return trimmed;
+  const local = trimmed.slice(0, atIndex);
+  const domain = trimmed.slice(atIndex + 1);
+  if (local.length <= 1) return `${local}***@${domain}`;
+  if (local.length === 2) return `${local[0]}***${local[1]}@${domain}`;
+  return `${local[0]}***${local[local.length - 1]}@${domain}`;
+}
+
 (async function init() {
   const st = await chrome.storage.local.get(['apiUrl', 'accessToken', 'kdfSalt', 'email']);
   if (st.accessToken && st.kdfSalt) {
     authView.style.display = 'none';
     vaultView.style.display = 'none';
     unlockView.style.display = 'block';
-    document.getElementById('unlock-email').textContent = st.email || '';
+    document.getElementById('unlock-email').textContent = maskEmail(st.email || '');
   }
 })();
 
@@ -468,13 +479,15 @@ loginBtn.onclick = async () => {
   }
 };
 
-function lockVault() {
+async function lockVault() {
   masterKey = null;
   cachedEntries = [];
   if (tickTimer) {
     clearInterval(tickTimer);
     tickTimer = null;
   }
+  const st = await chrome.storage.local.get(['email']);
+  document.getElementById('unlock-email').textContent = maskEmail(st.email || '');
   vaultView.style.display = 'none';
   unlockView.style.display = 'block';
   document.getElementById('unlock-password').value = '';
