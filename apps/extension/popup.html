@@ -272,6 +272,11 @@
         <input id="password" type="password" placeholder="Password" style="padding-right:58px;margin-bottom:0;" />
         <button id="toggle-pw-btn" type="button" class="sec" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;margin:0;padding:3px 7px;font-size:10px;font-weight:800;">SHOW</button>
       </div>
+      <label style="display:flex;align-items:center;gap:6px;font-size:11px;font-weight:700;margin-bottom:8px;cursor:pointer;">
+        <input id="use-custom-master" type="checkbox" style="width:auto;margin:0;" />
+        Gunakan Master Password terpisah
+      </label>
+      <input id="custom-master-pw" type="password" placeholder="Master Password (opsional)" style="display:none;" />
       <button id="login-btn">Login &amp; Sync</button>
       <details id="custom-server-details">
         <summary>Custom Server</summary>
@@ -298,6 +303,8 @@
         <button id="sync-btn" class="sec">Sync</button>
         <button id="toggle-add-btn">+ Tambah</button>
         <button id="export-btn" class="sec">Export</button>
+        <button id="import-backup-btn" class="sec">Backup</button>
+        <input id="import-backup-file" type="file" accept="application/json" style="display:none;" />
       </div>
 
       <input id="search-otp" type="search" placeholder="Cari issuer atau akun..." />

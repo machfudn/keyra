@@ -89,7 +89,7 @@ async function renderVault() {
     const { code, remaining } = await generateTOTP(item.secret, item.period || 30, item.digits || 6);
     const div = document.createElement('div');
     div.className = 'card';
-    div.innerHTML = `<div><div class="issuer">${item.issuer || 'Tanpa Nama'}</div><div class="account">${item.accountName || ''}</div><div class="code">${code}</div></div><div style="text-align:right;flex-shrink:0;"><div class="timer" style="color:${remaining <= 5 ? '#ff3b30' : '#111111'}">${remaining}s</div><div class="row" style="margin:0;"><button style="width:auto;padding:4px 8px;margin:0;" data-copy="${code}">Copy</button><button class="danger" style="width:auto;padding:4px 8px;margin:0;" data-del="${item.id || ''}">Del</button></div></div>`;
+    div.innerHTML = `<div><div class="issuer">${item.issuer || 'Tanpa Nama'}</div><div class="account">${item.accountName || ''}</div><div class="code">${code}</div></div><div style="text-align:right;flex-shrink:0;"><div class="timer" style="color:${remaining <= 5 ? '#ff3b30' : '#111111'}">${remaining}s</div><div class="row" style="margin:0;"><button style="width:auto;padding:4px 8px;margin:0;" data-copy="${code}">Copy</button><button class="sec" style="width:auto;padding:4px 8px;margin:0;" data-edit="${item.id || ''}">Edit</button><button class="danger" style="width:auto;padding:4px 8px;margin:0;" data-del="${item.id || ''}">Del</button></div></div>`;
     div.querySelector('[data-copy]').onclick = (e) => {
       navigator.clipboard.writeText(e.target.dataset.copy);
       e.target.textContent = 'COPIED!';
@@ -97,6 +97,16 @@ async function renderVault() {
       setTimeout(() => {
         e.target.textContent = 'Copy';
       }, 1200);
+    };
+    div.querySelector('[data-edit]').onclick = (e) => {
+      const id = e.target.dataset.edit;
+      const found = cachedEntries.find((entry) => entry.id === id);
+      if (!found) return;
+      editingId = id;
+      document.getElementById('add-issuer').value = found.issuer || '';
+      document.getElementById('add-account').value = found.accountName || '';
+      document.getElementById('add-secret').value = found.secret || '';
+      document.getElementById('add-form').style.display = 'block';
     };
     div.querySelector('[data-del]').onclick = async (e) => {
       const id = e.target.dataset.del;
@@ -139,6 +149,7 @@ async function flushOutbox(apiUrl, accessToken) {
 }
 
 let masterKey = null;
+let editingId = null;
 const unlockView = document.getElementById('unlock-view');
 
 async function fetchWithRefresh(apiUrl, path, options = {}) {
@@ -376,6 +387,44 @@ togglePwBtn.onclick = () => {
   togglePwBtn.textContent = show ? 'HIDE' : 'SHOW';
 };
 
+const useCustomMasterCb = document.getElementById('use-custom-master');
+const customMasterInput = document.getElementById('custom-master-pw');
+if (useCustomMasterCb && customMasterInput) {
+  useCustomMasterCb.onchange = () => {
+    customMasterInput.style.display = useCustomMasterCb.checked ? 'block' : 'none';
+  };
+}
+
+const importBackupBtn = document.getElementById('import-backup-btn');
+const importBackupFile = document.getElementById('import-backup-file');
+if (importBackupBtn && importBackupFile) {
+  importBackupBtn.onclick = () => importBackupFile.click();
+  importBackupFile.onchange = async (e) => {
+    const file = e.target.files?.[0];
+    if (!file || !masterKey) return;
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text);
+      const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed.entries) ? parsed.entries : [];
+      const st = await chrome.storage.local.get(['apiUrl']);
+      for (const item of list) {
+        if (!item.encryptedPayload || !item.iv) continue;
+        await fetchWithRefresh(st.apiUrl, '/otp', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ encryptedPayload: item.encryptedPayload, iv: item.iv }),
+        });
+      }
+      await syncFromServer();
+      showToast(`Backup berhasil diimpor (${list.length} item)`);
+    } catch (err) {
+      statusEl.textContent = err.message || 'Gagal mengimpor backup';
+    } finally {
+      importBackupFile.value = '';
+    }
+  };
+}
+
 loginBtn.onclick = async () => {
   const email = document.getElementById('email').value.trim();
   const password = passwordInput.value;
@@ -390,7 +439,11 @@ loginBtn.onclick = async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || (authMode === 'register' ? 'Register failed' : 'Login failed'));
-    masterKey = await deriveKey(password, data.user.kdfSalt);
+    const encryptionKeyInput =
+      useCustomMasterCb?.checked && customMasterInput?.value.trim()
+        ? customMasterInput.value
+        : password;
+    masterKey = await deriveKey(encryptionKeyInput, data.user.kdfSalt);
     const keyVerifier = await encryptBlob({ check: 'keyra-check' }, masterKey);
     const otpRes = await fetch(`${apiUrl}/otp`, { headers: { Authorization: `Bearer ${data.accessToken}` } });
     const otpData = await otpRes.json();
