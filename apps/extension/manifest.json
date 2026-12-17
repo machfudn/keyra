@@ -1,7 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Keyra Authenticator",
-  "version": "1.0.2",
+  "version": "1.0.3",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAix85Ctf+v5XYuMmAmh1tPKfWUs/CUzwZ9HNt1uez3AWRTdDkW5EhnTKTwJF16SG+7vRwjbV/qX7wq8QjOlO+/a/Hx3WZ8tEPssM4g484iJu4cR7f8LjxpIRxDDbbryg3xlguq49vD7GlGIxV6niF8PGt485SmKKASC+HyiFdd/g7vXuNWmzNVLF4X5TqKWKxD0Oi4wBHpsVA5zZEygtlMSToT/btCGK5tM573iLtUlBjysSdDmo8rJ6zmPn4Ed1mz8naHFBAEzYVZcKzZIPac9VtQFoENV6QWA4Xa+uvqn0AMwS/fTf7/O7Q/lcImQjvvi/AihgZwNUEaIA5avZVwQIDAQAB",
   "description": "End-to-End Encrypted TOTP/HOTP Authenticator synced with your Keyra account.",
   "permissions": ["storage", "activeTab"],
   "host_permissions": ["http://127.0.0.1:8787/*", "https://*/*"],
