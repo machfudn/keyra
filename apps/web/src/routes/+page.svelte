@@ -9,6 +9,7 @@
     parseOtpAuthUri,
     exportEncryptedJson,
     importEncryptedJson,
+    maskEmail,
     type OtpPayload,
   } from '@keyra/shared';
   import { api, type AuthSession } from '$lib/api';
@@ -484,7 +485,7 @@
         <span class="badge">KEYRA</span>
       </div>
       <h2 style="margin:0 0 4px 0;font-size:20px;font-weight:900;">Vault Terkunci</h2>
-      <p style="margin:0 0 16px 0;font-size:13px;color:#555;">{session.email}</p>
+      <p style="margin:0 0 16px 0;font-size:13px;color:#555;">{maskEmail(session.email)}</p>
       <form on:submit|preventDefault={handleUnlock}>
         <BrutalInput
           id="unlock-password"
