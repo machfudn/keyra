@@ -65,7 +65,7 @@
     if (!raw) return true;
     try {
       const parsed = JSON.parse(raw) as { encryptedPayload: string; iv: string };
-      const plain = await decryptPayload<string>(parsed.encryptedPayload, parsed.iv, key);
+      const plain = await decryptPayload<string>(parsed, key);
       return plain === KEY_VERIFIER_PLAINTEXT;
     } catch {
       return false;
