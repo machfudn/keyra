@@ -4,7 +4,7 @@ compatibility_date = "2024-11-01"
 
 [vars]
 ALLOWED_ORIGINS = "https://keyra-app.zetn.web.id,http://localhost:5173,http://localhost:4173"
-CHROME_EXTENSION_ID = "ioeahhghlbkefocamdeglbhcjgjjafjn"
+CHROME_EXTENSION_ID = "plgiklifkfdhjfgboegeldabobpjafcd"
 
 [[d1_databases]]
 binding = "DB"
