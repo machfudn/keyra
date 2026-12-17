@@ -14,6 +14,7 @@
   import { api, type AuthSession } from '$lib/api';
   import '$lib/styles/brutal.css';
   import { toasts } from '$lib/stores/toast';
+  import { masterKeyStore } from '$lib/stores/vault';
   import AuthForm from '$lib/components/AuthForm.svelte';
   import OtpCard from '$lib/components/OtpCard.svelte';
   import BrutalButton from '$lib/components/BrutalButton.svelte';
@@ -39,9 +40,11 @@
   let authError = '';
 
   const SESSION_STORAGE_KEY = 'keyra_session';
+  const KEY_VERIFIER_STORAGE_KEY = 'keyra_key_verifier';
+  const KEY_VERIFIER_PLAINTEXT = 'keyra-check';
 
   let session: AuthSession | null = null;
-  let masterKey: CryptoKey | null = null;
+  $: masterKey = $masterKeyStore;
   let items: VaultItem[] = [];
   let syncing = false;
 
@@ -49,6 +52,25 @@
   let unlockPassword = '';
   let unlockLoading = false;
   let unlockError = '';
+
+  async function saveKeyVerifier(key: CryptoKey) {
+    if (typeof localStorage === 'undefined') return;
+    const verifier = await encryptPayload(KEY_VERIFIER_PLAINTEXT, key);
+    localStorage.setItem(KEY_VERIFIER_STORAGE_KEY, JSON.stringify(verifier));
+  }
+
+  async function verifyMasterKey(key: CryptoKey): Promise<boolean> {
+    if (typeof localStorage === 'undefined') return true;
+    const raw = localStorage.getItem(KEY_VERIFIER_STORAGE_KEY);
+    if (!raw) return true;
+    try {
+      const parsed = JSON.parse(raw) as { encryptedPayload: string; iv: string };
+      const plain = await decryptPayload<string>(parsed.encryptedPayload, parsed.iv, key);
+      return plain === KEY_VERIFIER_PLAINTEXT;
+    } catch {
+      return false;
+    }
+  }
 
   function persistSession(next: AuthSession | null) {
     if (typeof localStorage === 'undefined') return;
@@ -153,7 +175,9 @@
 
       const encryptionKeyInput =
         useCustomMasterPassword && masterPassword.trim() ? masterPassword : password;
-      masterKey = await deriveMasterKey(encryptionKeyInput, session.kdfSalt);
+      const derived = await deriveMasterKey(encryptionKeyInput, session.kdfSalt);
+      await saveKeyVerifier(derived);
+      masterKeyStore.set(derived);
       await syncVault();
       toasts.show(mode === 'register' ? 'Akun dibuat & vault terbuka!' : 'Vault terbuka!', 'success');
     } catch (e: unknown) {
@@ -346,12 +370,17 @@
     unlockError = '';
     unlockLoading = true;
     try {
-      masterKey = await deriveMasterKey(unlockPassword, session.kdfSalt);
+      const candidateKey = await deriveMasterKey(unlockPassword, session.kdfSalt);
+      const valid = await verifyMasterKey(candidateKey);
+      if (!valid) {
+        throw new Error('Master password salah');
+      }
+      masterKeyStore.set(candidateKey);
       await syncVault();
       unlockPassword = '';
       toasts.show('Vault terbuka!', 'success');
     } catch (e: unknown) {
-      masterKey = null;
+      masterKeyStore.set(null);
       unlockError = e instanceof Error ? e.message : 'Master password salah atau gagal membuka vault';
     } finally {
       unlockLoading = false;
@@ -359,7 +388,7 @@
   }
 
   function lockVault() {
-    masterKey = null;
+    masterKeyStore.set(null);
     items = [];
     password = '';
     masterPassword = '';
@@ -383,7 +412,10 @@
     }
     session = null;
     persistSession(null);
-    masterKey = null;
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(KEY_VERIFIER_STORAGE_KEY);
+    }
+    masterKeyStore.set(null);
     items = [];
     password = '';
     masterPassword = '';
@@ -417,6 +449,9 @@
           localStorage.removeItem(SESSION_STORAGE_KEY);
         }
       }
+    }
+    if (session && $masterKeyStore) {
+      syncVault();
     }
     timer = setInterval(refreshCodes, 1000);
   });
