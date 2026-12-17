@@ -38,10 +38,26 @@
   let authLoading = false;
   let authError = '';
 
+  const SESSION_STORAGE_KEY = 'keyra_session';
+
   let session: AuthSession | null = null;
   let masterKey: CryptoKey | null = null;
   let items: VaultItem[] = [];
   let syncing = false;
+
+  // Unlock state
+  let unlockPassword = '';
+  let unlockLoading = false;
+  let unlockError = '';
+
+  function persistSession(next: AuthSession | null) {
+    if (typeof localStorage === 'undefined') return;
+    if (next) {
+      localStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(next));
+    } else {
+      localStorage.removeItem(SESSION_STORAGE_KEY);
+    }
+  }
 
   // Search
   let searchQuery = '';
@@ -111,6 +127,7 @@
           accessToken: rotated.accessToken,
           refreshToken: rotated.refreshToken,
         };
+        persistSession(session);
         return await fn(session.accessToken);
       }
       throw e;
@@ -132,6 +149,7 @@
         email: res.user.email,
         kdfSalt: res.user.kdfSalt,
       };
+      persistSession(session);
 
       const encryptionKeyInput =
         useCustomMasterPassword && masterPassword.trim() ? masterPassword : password;
@@ -323,14 +341,59 @@
     }
   }
 
-  function logout() {
-    session = null;
+  async function handleUnlock() {
+    if (!session) return;
+    unlockError = '';
+    unlockLoading = true;
+    try {
+      masterKey = await deriveMasterKey(unlockPassword, session.kdfSalt);
+      await syncVault();
+      unlockPassword = '';
+      toasts.show('Vault terbuka!', 'success');
+    } catch (e: unknown) {
+      masterKey = null;
+      unlockError = e instanceof Error ? e.message : 'Master password salah atau gagal membuka vault';
+    } finally {
+      unlockLoading = false;
+    }
+  }
+
+  function lockVault() {
     masterKey = null;
     items = [];
     password = '';
     masterPassword = '';
+    unlockPassword = '';
+    unlockError = '';
     searchQuery = '';
+    modalOpen = false;
+    backupOpen = false;
+    exportQrOpen = false;
     toasts.show('Vault dikunci', 'info');
+  }
+
+  async function logout() {
+    const refreshToken = session?.refreshToken;
+    if (refreshToken) {
+      try {
+        await api.logout(refreshToken);
+      } catch {
+        // Best-effort revoke on server
+      }
+    }
+    session = null;
+    persistSession(null);
+    masterKey = null;
+    items = [];
+    password = '';
+    masterPassword = '';
+    unlockPassword = '';
+    unlockError = '';
+    searchQuery = '';
+    modalOpen = false;
+    backupOpen = false;
+    exportQrOpen = false;
+    toasts.show('Berhasil keluar', 'info');
   }
 
   function handleGlobalKeydown(e: KeyboardEvent) {
@@ -342,6 +405,19 @@
   }
 
   onMount(() => {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(SESSION_STORAGE_KEY);
+      if (raw) {
+        try {
+          const parsed = JSON.parse(raw) as AuthSession;
+          if (parsed?.accessToken && parsed?.refreshToken && parsed?.email && parsed?.kdfSalt) {
+            session = parsed;
+          }
+        } catch {
+          localStorage.removeItem(SESSION_STORAGE_KEY);
+        }
+      }
+    }
     timer = setInterval(refreshCodes, 1000);
   });
 
@@ -364,6 +440,38 @@
       errorMsg={authError}
       on:submit={handleAuth}
     />
+  </main>
+{:else if !masterKey}
+  <main class="page-center">
+    <div style="width:100%;max-width:400px;background:#fff;border:3px solid #0A0A0A;box-shadow:6px 6px 0 #0A0A0A;padding:24px;">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;">
+        <img src="/favicon.svg" alt="Keyra" class="brand-icon" />
+        <span class="badge">KEYRA</span>
+      </div>
+      <h2 style="margin:0 0 4px 0;font-size:20px;font-weight:900;">Vault Terkunci</h2>
+      <p style="margin:0 0 16px 0;font-size:13px;color:#555;">{session.email}</p>
+      <form on:submit|preventDefault={handleUnlock}>
+        <BrutalInput
+          id="unlock-password"
+          label="Master Password"
+          type="password"
+          bind:value={unlockPassword}
+          placeholder="Masukkan master password"
+          required
+        />
+        {#if unlockError}
+          <p style="color:#d00000;font-size:12px;font-weight:700;margin:8px 0 0 0;">{unlockError}</p>
+        {/if}
+        <div style="display:flex;gap:8px;margin-top:16px;">
+          <BrutalButton type="submit" disabled={unlockLoading}>
+            {unlockLoading ? 'Membuka...' : 'Buka Kunci'}
+          </BrutalButton>
+          <BrutalButton type="button" variant="danger" on:click={logout} disabled={unlockLoading}>
+            Keluar
+          </BrutalButton>
+        </div>
+      </form>
+    </div>
   </main>
 {:else}
   <header class="topbar">
@@ -389,8 +497,11 @@
         >
           Tentang
         </a>
-        <BrutalButton size="sm" variant="danger" on:click={logout}>
+        <BrutalButton size="sm" variant="secondary" on:click={lockVault}>
           Kunci
+        </BrutalButton>
+        <BrutalButton size="sm" variant="danger" on:click={logout}>
+          Keluar
         </BrutalButton>
       </div>
     </div>
@@ -493,7 +604,7 @@
     </form>
   </BrutalModal>
 
-  <ExportModal bind:open={exportQrOpen} accounts={entries} />
+  <ExportModal bind:open={exportQrOpen} accounts={items.map((i) => i.data)} />
 
   <BrutalModal open={backupOpen} title="Backup & Restore Terenkripsi" on:close={() => (backupOpen = false)}>
     <div class="modal-form">

@@ -62,6 +62,11 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ refreshToken, deviceName }),
     }),
+  logout: (refreshToken: string) =>
+    request<{ ok: boolean }>('/auth/logout', {
+      method: 'POST',
+      body: JSON.stringify({ refreshToken }),
+    }),
   bulkImportOtp: (token: string, entries: Array<{ encryptedPayload: string; iv: string }>) =>
     request<{ inserted: number }>('/otp/bulk', { method: 'POST', body: JSON.stringify({ entries }) }, token),
 };
