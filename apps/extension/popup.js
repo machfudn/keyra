@@ -138,15 +138,45 @@ async function flushOutbox(apiUrl, accessToken) {
   await chrome.storage.local.set({ outbox: remaining });
 }
 
+let masterKey = null;
+const unlockView = document.getElementById('unlock-view');
+
+async function fetchWithRefresh(apiUrl, path, options = {}) {
+  const st = await chrome.storage.local.get(['accessToken', 'refreshToken']);
+  let token = st.accessToken;
+  const doFetch = (t) =>
+    fetch(`${apiUrl}${path}`, {
+      ...options,
+      headers: { ...(options.headers || {}), Authorization: `Bearer ${t}` },
+    });
+  let res = await doFetch(token);
+  if (res.status === 401 && st.refreshToken) {
+    const refRes = await fetch(`${apiUrl}/auth/refresh`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: st.refreshToken, deviceName: 'Chrome Extension' }),
+    });
+    if (refRes.ok) {
+      const refData = await refRes.json();
+      await chrome.storage.local.set({
+        accessToken: refData.accessToken,
+        refreshToken: refData.refreshToken,
+      });
+      res = await doFetch(refData.accessToken);
+    }
+  }
+  return res;
+}
+
 async function syncFromServer() {
-  const st = await chrome.storage.local.get(['apiUrl', 'accessToken', 'password', 'kdfSalt']);
-  if (!st.apiUrl || !st.accessToken) return;
+  const st = await chrome.storage.local.get(['apiUrl', 'accessToken']);
+  if (!st.apiUrl || !st.accessToken || !masterKey) return;
   await flushOutbox(st.apiUrl, st.accessToken);
-  const key = await deriveKey(st.password, st.kdfSalt);
-  const otpRes = await fetch(`${st.apiUrl}/otp`, { headers: { Authorization: `Bearer ${st.accessToken}` } });
+  const otpRes = await fetchWithRefresh(st.apiUrl, '/otp');
+  if (!otpRes.ok) throw new Error('Gagal sync dari server');
   const otpData = await otpRes.json();
   cachedEntries = await Promise.all(
-    otpData.entries.map(async (e) => ({ id: e.id, ...(await decryptBlob(e, key)) }))
+    otpData.entries.map(async (e) => ({ id: e.id, ...(await decryptBlob(e, masterKey)) }))
   );
   await chrome.storage.local.set({ entries: cachedEntries });
   renderVault();
@@ -154,14 +184,12 @@ async function syncFromServer() {
 }
 
 (async function init() {
-  const st = await chrome.storage.local.get(['apiUrl', 'accessToken', 'entries']);
-  if (st.accessToken && Array.isArray(st.entries)) {
-    cachedEntries = st.entries;
+  const st = await chrome.storage.local.get(['apiUrl', 'accessToken', 'kdfSalt', 'email']);
+  if (st.accessToken && st.kdfSalt) {
     authView.style.display = 'none';
-    vaultView.style.display = 'block';
-    updateServerBadge(st.apiUrl);
-    renderVault();
-    tickTimer = setInterval(renderVault, 1000);
+    vaultView.style.display = 'none';
+    unlockView.style.display = 'block';
+    document.getElementById('unlock-email').textContent = st.email || '';
   }
 })();
 
@@ -362,18 +390,20 @@ loginBtn.onclick = async () => {
     });
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || (authMode === 'register' ? 'Register failed' : 'Login failed'));
-    const key = await deriveKey(password, data.user.kdfSalt);
+    masterKey = await deriveKey(password, data.user.kdfSalt);
     const otpRes = await fetch(`${apiUrl}/otp`, { headers: { Authorization: `Bearer ${data.accessToken}` } });
     const otpData = await otpRes.json();
-    cachedEntries = await Promise.all(otpData.entries.map((e) => decryptBlob(e, key)));
+    cachedEntries = await Promise.all(otpData.entries.map((e) => decryptBlob(e, masterKey)));
     await chrome.storage.local.set({
       apiUrl,
       accessToken: data.accessToken,
-      password,
+      refreshToken: data.refreshToken,
+      email: data.user.email,
       kdfSalt: data.user.kdfSalt,
       entries: cachedEntries,
     });
     authView.style.display = 'none';
+    unlockView.style.display = 'none';
     vaultView.style.display = 'block';
     updateServerBadge(apiUrl);
     renderVault();
@@ -383,9 +413,64 @@ loginBtn.onclick = async () => {
   }
 };
 
-document.getElementById('logout-btn').onclick = async () => {
-  await chrome.storage.local.clear();
+function lockVault() {
+  masterKey = null;
   cachedEntries = [];
+  if (tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
   vaultView.style.display = 'none';
+  unlockView.style.display = 'block';
+  document.getElementById('unlock-password').value = '';
+  statusEl.textContent = 'Vault dikunci';
+}
+
+async function handleLogout() {
+  const st = await chrome.storage.local.get(['apiUrl', 'refreshToken']);
+  if (st.apiUrl && st.refreshToken) {
+    try {
+      await fetch(`${st.apiUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: st.refreshToken }),
+      });
+    } catch {
+      // Best-effort revoke
+    }
+  }
+  await chrome.storage.local.clear();
+  masterKey = null;
+  cachedEntries = [];
+  if (tickTimer) {
+    clearInterval(tickTimer);
+    tickTimer = null;
+  }
+  vaultView.style.display = 'none';
+  unlockView.style.display = 'none';
   authView.style.display = 'block';
+  statusEl.textContent = 'Berhasil keluar';
+}
+
+document.getElementById('lock-btn').onclick = lockVault;
+document.getElementById('logout-btn').onclick = handleLogout;
+document.getElementById('unlock-logout-btn').onclick = handleLogout;
+document.getElementById('unlock-btn').onclick = async () => {
+  const pw = document.getElementById('unlock-password').value;
+  const st = await chrome.storage.local.get(['apiUrl', 'kdfSalt']);
+  if (!pw || !st.kdfSalt) return;
+  try {
+    masterKey = await deriveKey(pw, st.kdfSalt);
+    await syncFromServer();
+    unlockView.style.display = 'none';
+    vaultView.style.display = 'block';
+    updateServerBadge(st.apiUrl);
+    renderVault();
+    if (!tickTimer) tickTimer = setInterval(renderVault, 1000);
+    document.getElementById('unlock-password').value = '';
+  } catch (err) {
+    masterKey = null;
+    statusEl.textContent = err.message || 'Master password salah';
+  }
+};
 };

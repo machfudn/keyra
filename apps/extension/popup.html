@@ -245,7 +245,6 @@
       <div class="brand">
         <img src="icons/icon-32.png" alt="Keyra" class="brand-icon" />
         <span class="badge">KEYRA</span>
-        <span class="subtitle">E2EE 2FA</span>
       </div>
       <button id="about-btn" type="button" class="sec">Tentang</button>
     </div>
@@ -257,6 +256,7 @@
         <div class="about-links">
           <a href="https://github.com/machfudn" target="_blank" rel="noopener noreferrer" class="primary">GitHub Profile (@machfudn)</a>
           <a href="https://github.com/machfudn/keyra/releases" target="_blank" rel="noopener noreferrer">Releases (Extension &amp; Mobile)</a>
+          <a href="https://keyra-app.zetn.web.id" target="_blank" rel="noopener noreferrer">Website</a>
         </div>
         <button id="close-about-btn" type="button" class="sec">Tutup</button>
       </div>
@@ -268,8 +268,8 @@
         <button id="tab-register" type="button" class="sec" style="margin:0;">Daftar</button>
       </div>
       <input id="email" type="email" placeholder="Email" />
-      <div style="position:relative;display:flex;align-items:center;">
-        <input id="password" type="password" placeholder="Password" style="padding-right:58px;" />
+      <div style="position:relative;display:flex;align-items:center;margin-bottom:8px;">
+        <input id="password" type="password" placeholder="Password" style="padding-right:58px;margin-bottom:0;" />
         <button id="toggle-pw-btn" type="button" class="sec" style="position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;margin:0;padding:3px 7px;font-size:10px;font-weight:800;">SHOW</button>
       </div>
       <button id="login-btn">Login &amp; Sync</button>
@@ -280,6 +280,16 @@
           <button id="reset-api-url-btn" type="button" class="sec">Reset</button>
         </div>
       </details>
+    </div>
+
+    <div id="unlock-view" style="display:none;">
+      <div style="margin-bottom:8px;font-weight:800;font-size:13px;">Vault Terkunci</div>
+      <div id="unlock-email" style="font-size:11px;color:#555;margin-bottom:8px;"></div>
+      <input id="unlock-password" type="password" placeholder="Master Password" />
+      <div class="row" style="margin-top:6px;">
+        <button id="unlock-btn">Buka Kunci</button>
+        <button id="unlock-logout-btn" class="danger">Keluar</button>
+      </div>
     </div>
 
     <div id="vault-view" style="display:none;">
@@ -310,7 +320,10 @@
       </div>
 
       <div id="otp-list"></div>
-      <button id="logout-btn" class="danger" style="margin-top:4px;">Logout</button>
+      <div class="row" style="margin-top:4px;">
+        <button id="lock-btn" class="sec">Kunci</button>
+        <button id="logout-btn" class="danger">Keluar</button>
+      </div>
     </div>
 
     <p id="status"></p>
