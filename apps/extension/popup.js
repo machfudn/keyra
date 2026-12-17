@@ -391,6 +391,7 @@ loginBtn.onclick = async () => {
     const data = await res.json();
     if (!res.ok) throw new Error(data.error || (authMode === 'register' ? 'Register failed' : 'Login failed'));
     masterKey = await deriveKey(password, data.user.kdfSalt);
+    const keyVerifier = await encryptBlob({ check: 'keyra-check' }, masterKey);
     const otpRes = await fetch(`${apiUrl}/otp`, { headers: { Authorization: `Bearer ${data.accessToken}` } });
     const otpData = await otpRes.json();
     cachedEntries = await Promise.all(otpData.entries.map((e) => decryptBlob(e, masterKey)));
@@ -400,6 +401,7 @@ loginBtn.onclick = async () => {
       refreshToken: data.refreshToken,
       email: data.user.email,
       kdfSalt: data.user.kdfSalt,
+      keyVerifier,
       entries: cachedEntries,
     });
     authView.style.display = 'none';
@@ -457,10 +459,17 @@ document.getElementById('logout-btn').onclick = handleLogout;
 document.getElementById('unlock-logout-btn').onclick = handleLogout;
 document.getElementById('unlock-btn').onclick = async () => {
   const pw = document.getElementById('unlock-password').value;
-  const st = await chrome.storage.local.get(['apiUrl', 'kdfSalt']);
+  const st = await chrome.storage.local.get(['apiUrl', 'kdfSalt', 'keyVerifier']);
   if (!pw || !st.kdfSalt) return;
   try {
-    masterKey = await deriveKey(pw, st.kdfSalt);
+    const candidateKey = await deriveKey(pw, st.kdfSalt);
+    if (st.keyVerifier) {
+      const dec = await decryptBlob(st.keyVerifier, candidateKey).catch(() => null);
+      if (!dec || dec.check !== 'keyra-check') {
+        throw new Error('Master password salah');
+      }
+    }
+    masterKey = candidateKey;
     await syncFromServer();
     unlockView.style.display = 'none';
     vaultView.style.display = 'block';
@@ -472,5 +481,4 @@ document.getElementById('unlock-btn').onclick = async () => {
     masterKey = null;
     statusEl.textContent = err.message || 'Master password salah';
   }
-};
 };
